@@ -1,11 +1,17 @@
 package it.unict.isd.solar.api;
 
+import static it.unict.isd.solar.facade.ErrorTranslator.INTERNAL_ERROR;
+import static it.unict.isd.solar.facade.ErrorTranslator.NOT_FOUND;
+import static it.unict.isd.solar.facade.ErrorTranslator.UNEXPECTED_ERROR_MESSAGE;
+import static it.unict.isd.solar.facade.ErrorTranslator.VALIDATION_ERROR;
+
 import it.unict.isd.solar.domain.InvalidPeriodException;
 import it.unict.isd.solar.dto.ErrorDto;
+import it.unict.isd.solar.facade.ErrorTranslator;
 import it.unict.isd.solar.security.AccessDeniedException;
 import it.unict.isd.solar.security.AuthenticationException;
+import it.unict.isd.solar.service.InvalidRequestException;
 import it.unict.isd.solar.service.PeriodNotFoundException;
-import java.time.Instant;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,23 +31,29 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * Turns every error into a response with the same JSON format ({@link ErrorDto}) and the right HTTP status, in
- * one place: controllers and facade only throw exceptions.
+ * one place: controllers and facade only throw exceptions. The errors of the application are translated by
+ * {@link ErrorTranslator}, the same used inside a batch; here are added those of HTTP itself.
  */
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
-    static final String VALIDATION_ERROR = "VALIDATION_ERROR";
-    static final String UNAUTHORIZED = "UNAUTHORIZED";
-    static final String FORBIDDEN = "FORBIDDEN";
-    static final String NOT_FOUND = "NOT_FOUND";
     static final String METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED";
-    static final String INTERNAL_ERROR = "INTERNAL_ERROR";
 
-    @ExceptionHandler(InvalidPeriodException.class)
-    ResponseEntity<ErrorDto> invalidPeriod(InvalidPeriodException e) {
-        return error(HttpStatus.BAD_REQUEST, VALIDATION_ERROR, e.getMessage());
+    /**
+     * The errors of the application: invalid request (400), not authenticated (401, with the header that asks
+     * for a bearer token), permission missing (403), period without data (404).
+     */
+    @ExceptionHandler({InvalidPeriodException.class, InvalidRequestException.class, AuthenticationException.class,
+            AccessDeniedException.class, PeriodNotFoundException.class})
+    ResponseEntity<ErrorDto> applicationError(RuntimeException e) {
+        ErrorDto error = ErrorTranslator.toErrorDto(e);
+        ResponseEntity.BodyBuilder response = ResponseEntity.status(error.status());
+        if (e instanceof AuthenticationException) {
+            response.header(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+        }
+        return response.body(error);
     }
 
     @ExceptionHandler(HandlerMethodValidationException.class)
@@ -81,25 +93,6 @@ public class ApiExceptionHandler {
                 "Missing parameter '" + e.getParameterName() + "'");
     }
 
-    /** Wrong credentials, or a missing, expired or tampered token. */
-    @ExceptionHandler(AuthenticationException.class)
-    ResponseEntity<ErrorDto> unauthenticated(AuthenticationException e) {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
-                .body(new ErrorDto(HttpStatus.UNAUTHORIZED.value(), UNAUTHORIZED, e.getMessage(), Instant.now()));
-    }
-
-    /** A valid token whose role lacks the permission, as decided by the Reference Monitor. */
-    @ExceptionHandler(AccessDeniedException.class)
-    ResponseEntity<ErrorDto> forbidden(AccessDeniedException e) {
-        return error(HttpStatus.FORBIDDEN, FORBIDDEN, e.getMessage());
-    }
-
-    @ExceptionHandler(PeriodNotFoundException.class)
-    ResponseEntity<ErrorDto> periodNotFound(PeriodNotFoundException e) {
-        return error(HttpStatus.NOT_FOUND, NOT_FOUND, e.getMessage());
-    }
-
     @ExceptionHandler(NoResourceFoundException.class)
     ResponseEntity<ErrorDto> unknownPath(NoResourceFoundException e) {
         return error(HttpStatus.NOT_FOUND, NOT_FOUND, "No resource at /" + e.getResourcePath());
@@ -122,10 +115,10 @@ public class ApiExceptionHandler {
             return error(status, status.name(), status.getReasonPhrase());
         }
         log.error("Unexpected error", e);
-        return error(HttpStatus.INTERNAL_SERVER_ERROR, INTERNAL_ERROR, "Unexpected error");
+        return error(HttpStatus.INTERNAL_SERVER_ERROR, INTERNAL_ERROR, UNEXPECTED_ERROR_MESSAGE);
     }
 
     private static ResponseEntity<ErrorDto> error(HttpStatus status, String code, String message) {
-        return ResponseEntity.status(status).body(new ErrorDto(status.value(), code, message, Instant.now()));
+        return ResponseEntity.status(status).body(ErrorTranslator.error(status.value(), code, message));
     }
 }

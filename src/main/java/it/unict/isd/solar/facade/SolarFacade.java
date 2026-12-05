@@ -3,15 +3,21 @@ package it.unict.isd.solar.facade;
 import it.unict.isd.solar.domain.PeriodSummary;
 import it.unict.isd.solar.domain.RankingKind;
 import it.unict.isd.solar.dto.DayReadingsDto;
+import it.unict.isd.solar.dto.DayValueDto;
+import it.unict.isd.solar.dto.MonthComparisonDto;
+import it.unict.isd.solar.dto.MonthlyProductionDto;
 import it.unict.isd.solar.dto.PeriodsDto;
 import it.unict.isd.solar.dto.ProductionReportDto;
 import it.unict.isd.solar.dto.RankingsDto;
 import it.unict.isd.solar.dto.WeatherReportDto;
+import it.unict.isd.solar.dto.WeatherStatsDto;
 import it.unict.isd.solar.security.Permission;
 import it.unict.isd.solar.security.RequiresPermission;
 import it.unict.isd.solar.service.AnalysisService;
 import it.unict.isd.solar.service.ReadingService;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.List;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -87,5 +93,35 @@ public class SolarFacade {
     @Transactional(readOnly = true)
     public DayReadingsDto getDayReadings(LocalDate day) {
         return readingAssembler.writeDayDto(day, readings.readingsOf(day));
+    }
+
+    // ---------------------------------------------------------------- suggestions (UC7), called by the batch
+
+    /** The days with the highest production in a period. */
+    @RequiresPermission(Permission.READ_AGGREGATES)
+    @Transactional(readOnly = true)
+    public List<DayValueDto> bestDays(String periodId, int limit) {
+        return analysisAssembler.writeDayValuesDto(analyses.ranking(periodId, RankingKind.PRODUCTION_DAY, limit));
+    }
+
+    /** The most productive month of the whole dataset or of a year. */
+    @RequiresPermission(Permission.READ_AGGREGATES)
+    @Transactional(readOnly = true)
+    public MonthlyProductionDto bestMonth(String periodId) {
+        return analysisAssembler.writeMonthDto(analyses.bestMonth(periodId));
+    }
+
+    /** A month compared with the same month of the previous year. */
+    @RequiresPermission(Permission.READ_AGGREGATES)
+    @Transactional(readOnly = true)
+    public MonthComparisonDto monthVsPreviousYear(YearMonth month) {
+        return analysisAssembler.writeMonthComparisonDto(analyses.monthComparison(month));
+    }
+
+    /** The weather condition with the highest average production in a period: a weather analysis. */
+    @RequiresPermission(Permission.READ_WEATHER_ANALYSIS)
+    @Transactional(readOnly = true)
+    public WeatherStatsDto bestWeather(String periodId) {
+        return analysisAssembler.writeWeatherStatsDto(analyses.bestWeather(periodId));
     }
 }

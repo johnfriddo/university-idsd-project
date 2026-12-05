@@ -193,12 +193,12 @@ public class AnalysisService {
     /**
      * The first {@code limit} positions of a ranking of the period.
      *
-     * @throws IllegalArgumentException if {@code limit} is not between 1 and {@link AnalysisCalculator#RANKING_SIZE}
+     * @throws InvalidRequestException if {@code limit} is not between 1 and {@link AnalysisCalculator#RANKING_SIZE}
      */
     @Transactional(readOnly = true)
     public List<RankingEntry> ranking(String periodId, RankingKind kind, int limit) {
         if (limit < 1 || limit > AnalysisCalculator.RANKING_SIZE) {
-            throw new IllegalArgumentException(
+            throw new InvalidRequestException(
                     "The limit must be between 1 and " + AnalysisCalculator.RANKING_SIZE + ": " + limit);
         }
         summary(periodId);
@@ -210,5 +210,48 @@ public class AnalysisService {
     public List<WeatherStatistics> weatherStatistics(String periodId) {
         summary(periodId);
         return weatherStatistics.findByPeriodIdOrderByWeatherType(periodId);
+    }
+
+    // ---------------------------------------------------------------- suggestions (stored results only)
+
+    /**
+     * The month with the highest production of the whole dataset or of a year, chosen when the analyses were
+     * computed.
+     *
+     * @throws InvalidRequestException if the period is a single month
+     */
+    @Transactional(readOnly = true)
+    public MonthlyProduction bestMonth(String periodId) {
+        YearMonth best = summary(periodId).getBestMonth().orElseThrow(() -> new InvalidRequestException(
+                "The best month is defined for the whole dataset or a year, not for " + periodId));
+        return monthlyProduction.findById(best.toString()).orElseThrow();
+    }
+
+    /**
+     * The summary of a month, which holds the comparison with the same month of the previous year.
+     *
+     * @throws PeriodNotFoundException if the month, or the same month of the previous year, has no data
+     */
+    @Transactional(readOnly = true)
+    public PeriodSummary monthComparison(YearMonth month) {
+        PeriodSummary summary = summary(month.toString());
+        if (summary.getPreviousYearEnergyWh().isEmpty()) {
+            throw new PeriodNotFoundException(month.minusYears(1).toString());
+        }
+        return summary;
+    }
+
+    /**
+     * The weather condition with the highest average production of the daytime readings in the period; on a tie,
+     * the one with the lowest code.
+     *
+     * @throws PeriodNotFoundException if the period has no data
+     */
+    @Transactional(readOnly = true)
+    public WeatherStatistics bestWeather(String periodId) {
+        return weatherStatistics(periodId).stream()
+                .max(Comparator.comparingDouble(WeatherStatistics::getAverageEnergyWh)
+                        .thenComparing(WeatherStatistics::getWeatherType, Comparator.reverseOrder()))
+                .orElseThrow(() -> new PeriodNotFoundException(periodId));
     }
 }

@@ -12,6 +12,7 @@ import it.unict.isd.solar.dto.DailyEnergyDto;
 import it.unict.isd.solar.dto.DayValueDto;
 import it.unict.isd.solar.dto.HourValueDto;
 import it.unict.isd.solar.dto.HourlyAverageDto;
+import it.unict.isd.solar.dto.MonthComparisonDto;
 import it.unict.isd.solar.dto.MonthlyProductionDto;
 import it.unict.isd.solar.dto.PeriodDto;
 import it.unict.isd.solar.dto.PeriodsDto;
@@ -56,10 +57,7 @@ public class AnalysisAssembler {
                 hourlyProfile.stream()
                         .map(h -> new HourlyAverageDto(h.getHourOfDay(), h.getAverageEnergyWh(), h.getDaysWithData()))
                         .toList(),
-                months.stream()
-                        .map(m -> new MonthlyProductionDto(m.getMonth(), m.getTotalEnergyWh(),
-                                m.getAverageDailyEnergyWh(), m.getDaysWithData()))
-                        .toList(),
+                months.stream().map(this::writeMonthDto).toList(),
                 days.stream()
                         .map(d -> new DailyEnergyDto(d.getDate(), d.getEnergyWh(), d.getRadiation()))
                         .toList());
@@ -78,10 +76,32 @@ public class AnalysisAssembler {
     public WeatherReportDto writeWeatherReportDto(Period period, List<WeatherStatistics> statistics) {
         return new WeatherReportDto(
                 writePeriodDto(period),
-                statistics.stream()
-                        .map(w -> new WeatherStatsDto(w.getWeatherType(), w.getCondition().name(), w.getReadings(),
-                                w.getAverageEnergyWh(), w.getAverageGhi()))
-                        .toList());
+                statistics.stream().map(this::writeWeatherStatsDto).toList());
+    }
+
+    public MonthlyProductionDto writeMonthDto(MonthlyProduction month) {
+        return new MonthlyProductionDto(month.getMonth(), month.getTotalEnergyWh(), month.getAverageDailyEnergyWh(),
+                month.getDaysWithData());
+    }
+
+    public WeatherStatsDto writeWeatherStatsDto(WeatherStatistics statistics) {
+        return new WeatherStatsDto(statistics.getWeatherType(), statistics.getCondition().name(),
+                statistics.getReadings(), statistics.getAverageEnergyWh(), statistics.getAverageGhi());
+    }
+
+    /** A ranking of days as a list of positions. */
+    public List<DayValueDto> writeDayValuesDto(List<RankingEntry> entries) {
+        return days(entries);
+    }
+
+    /** A month and the same month of the previous year; the summary must hold the comparison. */
+    public MonthComparisonDto writeMonthComparisonDto(PeriodSummary month) {
+        return new MonthComparisonDto(
+                month.getPeriod().yearMonth(),
+                month.getTotalEnergyWh(),
+                month.getPeriod().yearMonth().minusYears(1),
+                month.getPreviousYearEnergyWh().orElseThrow(),
+                month.getChangePercent().orElse(null));
     }
 
     private static List<DayValueDto> days(List<RankingEntry> entries) {
