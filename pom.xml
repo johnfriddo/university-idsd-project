@@ -52,6 +52,18 @@
 			<artifactId>h2</artifactId>
 			<scope>runtime</scope>
 		</dependency>
+		<!-- JSON Web Token creation and verification (slide L5_Token, which shows version 4.5.0) -->
+		<dependency>
+			<groupId>com.auth0</groupId>
+			<artifactId>java-jwt</artifactId>
+			<version>4.6.2</version>
+		</dependency>
+		<!-- Password hashing with scrypt and salt (slide L5_Auth-hash) -->
+		<dependency>
+			<groupId>com.lambdaworks</groupId>
+			<artifactId>scrypt</artifactId>
+			<version>1.4.0</version>
+		</dependency>
 
 		<!-- Tests: JUnit Jupiter, Mockito, MockMvc -->
 		<dependency>

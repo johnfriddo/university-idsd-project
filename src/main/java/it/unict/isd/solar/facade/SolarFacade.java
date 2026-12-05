@@ -7,6 +7,8 @@ import it.unict.isd.solar.dto.PeriodsDto;
 import it.unict.isd.solar.dto.ProductionReportDto;
 import it.unict.isd.solar.dto.RankingsDto;
 import it.unict.isd.solar.dto.WeatherReportDto;
+import it.unict.isd.solar.security.Permission;
+import it.unict.isd.solar.security.RequiresPermission;
 import it.unict.isd.solar.service.AnalysisService;
 import it.unict.isd.solar.service.ReadingService;
 import java.time.LocalDate;
@@ -25,8 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
  *       same state of the database, and no transaction stays open after returning to the client.</li>
  * </ul>
  *
- * <p>In phase 6 its methods will be annotated with the permission they require, checked by the Reference
- * Monitor.
+ * <p>Every method declares with {@link RequiresPermission} the permission it requires: the Reference Monitor
+ * checks it before the method runs, so the facade contains no security code.
  */
 @Component
 public class SolarFacade {
@@ -45,12 +47,14 @@ public class SolarFacade {
     }
 
     /** UC2: the periods with data, for the period menu. */
+    @RequiresPermission(Permission.READ_AGGREGATES)
     @Transactional(readOnly = true)
     public PeriodsDto getPeriods() {
         return analysisAssembler.writePeriodsDto(analyses.periods());
     }
 
     /** UC5, UC6: totals, averages per hour of the day, per day and per month of a period. */
+    @RequiresPermission(Permission.READ_AGGREGATES)
     @Transactional(readOnly = true)
     public ProductionReportDto getProductionReport(String periodId) {
         PeriodSummary summary = analyses.summary(periodId);
@@ -59,6 +63,7 @@ public class SolarFacade {
     }
 
     /** UC3, UC4: days and hours with the highest production and radiation in a period. */
+    @RequiresPermission(Permission.READ_AGGREGATES)
     @Transactional(readOnly = true)
     public RankingsDto getRankings(String periodId, int limit) {
         PeriodSummary summary = analyses.summary(periodId);
@@ -70,6 +75,7 @@ public class SolarFacade {
     }
 
     /** UC8: average production for each weather condition in a period. */
+    @RequiresPermission(Permission.READ_WEATHER_ANALYSIS)
     @Transactional(readOnly = true)
     public WeatherReportDto getWeatherReport(String periodId) {
         PeriodSummary summary = analyses.summary(periodId);
@@ -77,6 +83,7 @@ public class SolarFacade {
     }
 
     /** UC9: the single readings of a day. */
+    @RequiresPermission(Permission.READ_READINGS)
     @Transactional(readOnly = true)
     public DayReadingsDto getDayReadings(LocalDate day) {
         return readingAssembler.writeDayDto(day, readings.readingsOf(day));

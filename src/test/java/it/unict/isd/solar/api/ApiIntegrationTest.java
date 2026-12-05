@@ -10,26 +10,37 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import it.unict.isd.solar.importer.CsvImporter;
 import it.unict.isd.solar.repository.ReadingRepository;
+import it.unict.isd.solar.security.Role;
+import it.unict.isd.solar.security.TokenService;
 import it.unict.isd.solar.service.AnalysisService;
 import java.nio.file.Path;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 
 /**
  * Calls every endpoint through the whole server (controller, facade, services, database) on the test sample:
  * 1, 2 and 4 June 2017. The expected values are those computed by hand in AnalysisCalculatorTest.
+ *
+ * <p>Every request carries an administrator's token, so that permissions never get in the way here: they are
+ * tested in SecurityIntegrationTest.
  */
 @SpringBootTest
-@AutoConfigureMockMvc
 class ApiIntegrationTest {
 
     @Autowired
+    private WebApplicationContext context;
+
+    @Autowired
+    private TokenService tokens;
+
     private MockMvc mvc;
 
     @Autowired
@@ -42,7 +53,11 @@ class ApiIntegrationTest {
     private ReadingRepository readings;
 
     @BeforeEach
-    void loadSample() {
+    void loadSampleAndLogIn() {
+        String token = tokens.issue("admin", Role.ADMIN).token();
+        mvc = MockMvcBuilders.webAppContextSetup(context)
+                .defaultRequest(get("/").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .build();
         readings.deleteAllInBatch();
         importer.importIfEmpty(Path.of("src/test/resources/readings-sample.csv"));
         analyses.computeAll();
