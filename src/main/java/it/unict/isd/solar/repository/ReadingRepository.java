@@ -10,6 +10,8 @@ import org.springframework.data.jpa.repository.Query;
 /** Loads and stores {@link Reading}s. */
 public interface ReadingRepository extends JpaRepository<Reading, Long> {
 
+    boolean existsByTime(java.time.LocalDateTime time);
+
     /** The readings whose time falls in [from, to), ordered by time. */
     List<Reading> findByTimeGreaterThanEqualAndTimeLessThanOrderByTime(LocalDateTime from, LocalDateTime to);
 

@@ -10,8 +10,9 @@ import it.unict.isd.solar.dto.ErrorDto;
 import it.unict.isd.solar.facade.ErrorTranslator;
 import it.unict.isd.solar.security.AccessDeniedException;
 import it.unict.isd.solar.security.AuthenticationException;
+import it.unict.isd.solar.service.ConflictException;
 import it.unict.isd.solar.service.InvalidRequestException;
-import it.unict.isd.solar.service.PeriodNotFoundException;
+import it.unict.isd.solar.service.NotFoundException;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,10 +44,10 @@ public class ApiExceptionHandler {
 
     /**
      * The errors of the application: invalid request (400), not authenticated (401, with the header that asks
-     * for a bearer token), permission missing (403), period without data (404).
+     * for a bearer token), permission missing (403), not found (404), conflict with the current state (409).
      */
     @ExceptionHandler({InvalidPeriodException.class, InvalidRequestException.class, AuthenticationException.class,
-            AccessDeniedException.class, PeriodNotFoundException.class})
+            AccessDeniedException.class, NotFoundException.class, ConflictException.class})
     ResponseEntity<ErrorDto> applicationError(RuntimeException e) {
         ErrorDto error = ErrorTranslator.toErrorDto(e);
         ResponseEntity.BodyBuilder response = ResponseEntity.status(error.status());
