@@ -1,0 +1,84 @@
+package it.unict.isd.solar.facade;
+
+import it.unict.isd.solar.domain.PeriodSummary;
+import it.unict.isd.solar.domain.RankingKind;
+import it.unict.isd.solar.dto.DayReadingsDto;
+import it.unict.isd.solar.dto.PeriodsDto;
+import it.unict.isd.solar.dto.ProductionReportDto;
+import it.unict.isd.solar.dto.RankingsDto;
+import it.unict.isd.solar.dto.WeatherReportDto;
+import it.unict.isd.solar.service.AnalysisService;
+import it.unict.isd.solar.service.ReadingService;
+import java.time.LocalDate;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Remote Facade (slide L5_RemoteFacadeDTO): the coarse-grained entry point of the server towards the client.
+ *
+ * <ul>
+ *   <li>Each method gives a page of the client everything it shows in one call, so the client makes one remote
+ *       call instead of many fine-grained ones.</li>
+ *   <li>It holds no domain logic: it asks the services for domain objects and has the Assemblers turn them
+ *       into DTOs.</li>
+ *   <li>Each method is one transaction (read-only here), as the slides suggest: the services it calls see the
+ *       same state of the database, and no transaction stays open after returning to the client.</li>
+ * </ul>
+ *
+ * <p>In phase 6 its methods will be annotated with the permission they require, checked by the Reference
+ * Monitor.
+ */
+@Component
+public class SolarFacade {
+
+    private final AnalysisService analyses;
+    private final ReadingService readings;
+    private final AnalysisAssembler analysisAssembler;
+    private final ReadingAssembler readingAssembler;
+
+    public SolarFacade(AnalysisService analyses, ReadingService readings, AnalysisAssembler analysisAssembler,
+            ReadingAssembler readingAssembler) {
+        this.analyses = analyses;
+        this.readings = readings;
+        this.analysisAssembler = analysisAssembler;
+        this.readingAssembler = readingAssembler;
+    }
+
+    /** UC2: the periods with data, for the period menu. */
+    @Transactional(readOnly = true)
+    public PeriodsDto getPeriods() {
+        return analysisAssembler.writePeriodsDto(analyses.periods());
+    }
+
+    /** UC5, UC6: totals, averages per hour of the day, per day and per month of a period. */
+    @Transactional(readOnly = true)
+    public ProductionReportDto getProductionReport(String periodId) {
+        PeriodSummary summary = analyses.summary(periodId);
+        return analysisAssembler.writeProductionReportDto(summary, analyses.hourlyProfile(periodId),
+                analyses.monthlyProduction(periodId), analyses.dailyProduction(periodId));
+    }
+
+    /** UC3, UC4: days and hours with the highest production and radiation in a period. */
+    @Transactional(readOnly = true)
+    public RankingsDto getRankings(String periodId, int limit) {
+        PeriodSummary summary = analyses.summary(periodId);
+        return analysisAssembler.writeRankingsDto(summary.getPeriod(),
+                analyses.ranking(periodId, RankingKind.PRODUCTION_DAY, limit),
+                analyses.ranking(periodId, RankingKind.PRODUCTION_HOUR, limit),
+                analyses.ranking(periodId, RankingKind.RADIATION_DAY, limit),
+                analyses.ranking(periodId, RankingKind.RADIATION_HOUR, limit));
+    }
+
+    /** UC8: average production for each weather condition in a period. */
+    @Transactional(readOnly = true)
+    public WeatherReportDto getWeatherReport(String periodId) {
+        PeriodSummary summary = analyses.summary(periodId);
+        return analysisAssembler.writeWeatherReportDto(summary.getPeriod(), analyses.weatherStatistics(periodId));
+    }
+
+    /** UC9: the single readings of a day. */
+    @Transactional(readOnly = true)
+    public DayReadingsDto getDayReadings(LocalDate day) {
+        return readingAssembler.writeDayDto(day, readings.readingsOf(day));
+    }
+}
