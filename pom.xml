@@ -77,7 +77,9 @@
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
 			</plugin>
-			<!-- Load Mockito as a Java agent: recent JDKs warn about (and will forbid) agents loaded at runtime -->
+			<!-- Load Mockito as a Java agent: recent JDKs warn about (and will forbid) agents loaded at runtime.
+			     Tests always run in a time zone with daylight saving time, so they catch time conversion bugs
+			     on any machine. -->
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-dependency-plugin</artifactId>
@@ -93,7 +95,7 @@
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-surefire-plugin</artifactId>
 				<configuration>
-					<argLine>-javaagent:${org.mockito:mockito-core:jar}</argLine>
+					<argLine>-javaagent:${org.mockito:mockito-core:jar} -Duser.timezone=Europe/Rome</argLine>
 				</configuration>
 			</plugin>
 		</plugins>
