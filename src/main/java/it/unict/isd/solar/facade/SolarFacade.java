@@ -8,10 +8,12 @@ import it.unict.isd.solar.dto.ReadingDto;
 import it.unict.isd.solar.dto.ReportDto;
 import it.unict.isd.solar.dto.SuggestionRequest;
 import it.unict.isd.solar.dto.SuggestionResponse;
+import it.unict.isd.solar.dto.VerificationDto;
 import it.unict.isd.solar.security.AuthService;
 import it.unict.isd.solar.security.RequiresRole;
 import it.unict.isd.solar.security.Role;
 import it.unict.isd.solar.service.AnalysisService;
+import it.unict.isd.solar.service.AnchorService;
 import it.unict.isd.solar.service.ReadingService;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -51,13 +53,15 @@ public class SolarFacade {
     private final AuthService auth;
     private final AnalysisService analyses;
     private final ReadingService readings;
+    private final AnchorService anchors;
     private final SolarFacade self;
 
-    public SolarFacade(AuthService auth, AnalysisService analyses, ReadingService readings,
+    public SolarFacade(AuthService auth, AnalysisService analyses, ReadingService readings, AnchorService anchors,
             @Lazy SolarFacade self) {
         this.auth = auth;
         this.analyses = analyses;
         this.readings = readings;
+        this.anchors = anchors;
         this.self = self;
     }
 
@@ -221,6 +225,13 @@ public class SolarFacade {
     @RequiresRole(Role.ADMIN)
     public ReadingDto undo(String requestId, long id) {
         return toDto(readings.undo(currentUser(), requestId, id));
+    }
+
+    // ---------------------------------------------------------------- blockchain
+
+    @RequiresRole(Role.ANALYST)
+    public VerificationDto verify(LocalDate day) {
+        return anchors.verify(day);
     }
 
     // ---------------------------------------------------------------- Assembler

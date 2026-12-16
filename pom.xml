@@ -41,6 +41,11 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-aspectj</artifactId>
 		</dependency>
+		<!-- H2 web console, used in the demo to tamper with the database directly -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-h2console</artifactId>
+		</dependency>
 		<!-- H2 file database -->
 		<dependency>
 			<groupId>com.h2database</groupId>
@@ -58,6 +63,23 @@
 			<groupId>com.lambdaworks</groupId>
 			<artifactId>scrypt</artifactId>
 			<version>1.4.0</version>
+		</dependency>
+		<!-- Ethereum client: transactions and calls to the EnergyAnchor contract, Keccak-256 hashes -->
+		<dependency>
+			<groupId>org.web3j</groupId>
+			<artifactId>core</artifactId>
+			<version>6.1.0</version>
+		</dependency>
+		<!-- Timeout and Circuit Breaker around the calls to the blockchain (slide L17_Resilience4J) -->
+		<dependency>
+			<groupId>io.github.resilience4j</groupId>
+			<artifactId>resilience4j-circuitbreaker</artifactId>
+			<version>2.4.0</version>
+		</dependency>
+		<dependency>
+			<groupId>io.github.resilience4j</groupId>
+			<artifactId>resilience4j-timelimiter</artifactId>
+			<version>2.4.0</version>
 		</dependency>
 
 		<!-- Tests: JUnit Jupiter, Mockito, MockMvc -->

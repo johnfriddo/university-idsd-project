@@ -91,6 +91,7 @@ class ReadingServiceTest {
 
         assertThat(created.getId()).isNotNull();
         assertThat(analyses.analysis("2017-06").daysWithData()).isEqualTo(4);
+        assertThat(repository.findPendingRoot(LocalDate.of(2017, 6, 3))).isPresent();
     }
 
     @Test
@@ -113,12 +114,14 @@ class ReadingServiceTest {
     @Test
     void aCorrectionSavesAMementoAndUndoRestoresIt() {
         Reading original = readings.readingsOf(JUNE_4).getFirst();
+        String rootBefore = repository.findDayRoot(JUNE_4).orElse(null);
 
         Reading corrected = readings.correct("admin", "c1", original.getId(), withEnergy(original, 1057));
 
         assertThat(corrected.getEnergyWh()).isEqualTo(1057);
         assertThat(corrected.getRevision()).isEqualTo(1);
         assertThat(analyses.analysis("2017-06").totalWh()).isEqualTo(50453 + 100);
+        assertThat(repository.findPendingRoot(JUNE_4)).isPresent().get().isNotEqualTo(rootBefore);
         List<ReadingMemento> history = readings.history(original.getId());
         assertThat(history).singleElement().satisfies(memento -> {
             assertThat(memento.revision()).isZero();

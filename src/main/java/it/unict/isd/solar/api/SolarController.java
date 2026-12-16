@@ -4,6 +4,7 @@ import it.unict.isd.solar.dto.ReadingDto;
 import it.unict.isd.solar.dto.ReportDto;
 import it.unict.isd.solar.dto.SuggestionRequest;
 import it.unict.isd.solar.dto.SuggestionResponse;
+import it.unict.isd.solar.dto.VerificationDto;
 import it.unict.isd.solar.facade.SolarFacade;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
@@ -29,8 +30,8 @@ import org.springframework.web.bind.annotation.RestController;
  * same facade could be exposed with another protocol (the slides use RMI).
  *
  * <p>Every endpoint except the login requires {@code Authorization: Bearer <token>}. Errors are answered in the
- * standard ProblemDetail format by Spring: 400 malformed request, 401 not authenticated, 403 role not allowed, 404 not
- * found, 409 conflict. Writes require an {@code Idempotency-Key} header.
+ * standard ProblemDetail format by Spring: 400 malformed request, 401 not authenticated, 403 role not allowed,
+ * 404 not found, 409 conflict, 503 blockchain unavailable. Writes require an {@code Idempotency-Key} header.
  */
 @RestController
 @RequestMapping("/api")
@@ -97,5 +98,10 @@ public class SolarController {
     public ReadingDto undo(@RequestHeader(name = IDEMPOTENCY_KEY, required = false) String requestId,
             @PathVariable long id) {
         return facade.undo(requestId, id);
+    }
+
+    @GetMapping("/anchors/{day}")
+    public VerificationDto verify(@PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate day) {
+        return facade.verify(day);
     }
 }

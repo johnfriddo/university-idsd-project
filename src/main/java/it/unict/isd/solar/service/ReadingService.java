@@ -36,8 +36,9 @@ import org.springframework.web.server.ResponseStatusException;
  *   <li><b>Idempotent Receiver (slide L11).</b> Every write carries an id chosen by the client. The id is saved with
  *       the write, in the same transaction; a request that arrives again with the same id (for instance resent by
  *       the client after a network error) is not applied twice: the reading it wrote is returned.</li>
- *   <li>Every write recomputes the analyses of the periods of its day, in the same transaction. Writes run one at a
- *       time, because each one recomputes analyses that the next one reads.</li>
+ *   <li>Every write recomputes the analyses of the periods of its day and records the new root of the day, in the
+ *       same transaction; after the commit the root is sent to the blockchain. Writes run one at a time, because
+ *       each one recomputes analyses that the next one reads.</li>
  * </ul>
  */
 @Service
@@ -54,12 +55,14 @@ public class ReadingService {
 
     private final SolarRepository repository;
     private final AnalysisService analyses;
+    private final AnchorService anchors;
     private final TransactionTemplate transactions;
 
-    public ReadingService(SolarRepository repository, AnalysisService analyses,
+    public ReadingService(SolarRepository repository, AnalysisService analyses, AnchorService anchors,
             PlatformTransactionManager transactionManager) {
         this.repository = repository;
         this.analyses = analyses;
+        this.anchors = anchors;
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
@@ -228,23 +231,26 @@ public class ReadingService {
     }
 
     /**
-     * Idempotent Receiver: runs a write once per user and request id. The write, the analyses of its day and the
-     * request id are saved in one transaction; writes run one at a time.
+     * Idempotent Receiver: runs a write once per user and request id. The write, the analyses of its day, the new
+     * root of the day and the request id are saved in one transaction; writes run one at a time.
      */
     private synchronized Reading idempotent(String username, String requestId, Supplier<Reading> write) {
         if (requestId == null || requestId.isBlank() || requestId.length() > MAX_REQUEST_ID_LENGTH) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Every write needs an Idempotency-Key header of 1 to " + MAX_REQUEST_ID_LENGTH + " characters");
         }
-        return transactions.execute(status -> {
+        Reading written = transactions.execute(status -> {
             Optional<Long> done = repository.findProcessedRequest(username, requestId);
             if (done.isPresent()) {
                 return find(done.get());
             }
             Reading reading = write.get();
             analyses.recomputePeriodsOf(reading.getDate());
+            anchors.recordDay(reading.getDate());
             repository.saveProcessedRequest(username, requestId, reading.getId());
             return reading;
         });
+        anchors.sendInBackground();
+        return written;
     }
 }

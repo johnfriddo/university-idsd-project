@@ -1,5 +1,6 @@
 package it.unict.isd.solar.domain;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -9,7 +10,8 @@ import java.util.Objects;
  * One reading of the plant: the quantities measured in the 15 minutes that start at {@link #getTime()}.
  *
  * <p>Only the columns of the dataset used by the analyses are kept. Timestamps are kept as they appear in the
- * dataset (fixed offset, no daylight saving time).
+ * dataset (fixed offset, no daylight saving time). The values are not validated here on purpose: a reading altered
+ * directly in the database must still be loadable, so that the blockchain verification can report it.
  *
  * <p>A reading is the Originator of the Memento pattern (slide L10): before a correction it saves its own state in a
  * {@link ReadingMemento}, and it can go back to that state to undo the correction. The state is the measured values
@@ -86,6 +88,20 @@ public class Reading {
         return energyWh == other.energyWh && Double.compare(ghi, other.ghi) == 0
                 && Double.compare(temperature, other.temperature) == 0 && sun == other.sun
                 && weatherType == other.weatherType;
+    }
+
+    /**
+     * The text that certifies this reading on the blockchain: time and values in a fixed order and format, so the
+     * same reading always gives the same text and anyone can recompute it. Decimal numbers are written without
+     * trailing zeros. Example: {@code 2017-06-04T10:00|energyWh=957|ghi=48.3|temperature=16.6|isSun=1|weatherType=5}.
+     */
+    public String canonicalText() {
+        return time + "|energyWh=" + energyWh + "|ghi=" + plain(ghi) + "|temperature=" + plain(temperature)
+                + "|isSun=" + (sun ? 1 : 0) + "|weatherType=" + weatherType;
+    }
+
+    private static String plain(double value) {
+        return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
     }
 
     public Long getId() {

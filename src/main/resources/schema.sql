@@ -47,3 +47,12 @@ CREATE TABLE IF NOT EXISTS processed_request (
     reading_id BIGINT      NOT NULL,
     PRIMARY KEY (username, request_id)
 );
+
+-- The Merkle root of each day, PENDING until the transaction that anchors it on the blockchain is mined.
+CREATE TABLE IF NOT EXISTS day_anchor (
+    anchor_day DATE        PRIMARY KEY,
+    root       CHAR(66)    NOT NULL,
+    status     VARCHAR(10) NOT NULL,
+    tx_hash    CHAR(66)
+);
+CREATE INDEX IF NOT EXISTS day_anchor_status ON day_anchor (status);

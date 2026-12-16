@@ -17,6 +17,7 @@ import it.unict.isd.solar.repository.SolarRepository;
 import it.unict.isd.solar.service.AnalysisService;
 import it.unict.isd.solar.service.ReadingService;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
@@ -32,8 +33,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /**
- * The whole server through HTTP (controller, Reference Monitor, facade, services, database) on the sample of {@link
- * TestData}: login, authorization of the three roles, analyses, Request Batch and writes.
+ * The whole server through HTTP (controller, Reference Monitor, facade, services, database) on the sample of
+ * {@link TestData}: login, authorization of the three roles, analyses, Request Batch, writes and verification.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -100,6 +101,7 @@ class SolarControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.detail").value("Role ANALYST required"));
         mvc.perform(as("user", get("/api/readings").param("day", "2017-06-04"))).andExpect(status().isForbidden());
+        mvc.perform(as("user", get("/api/anchors/2017-06-04"))).andExpect(status().isForbidden());
     }
 
     @Test
@@ -229,6 +231,15 @@ class SolarControllerTest {
                                 "\"weatherType\": 9"))))
                 .andExpect(status().isBadRequest());
         assertThat(repository.countReadings()).isEqualTo(20);
+    }
+
+    // ---------------------------------------------------------------- blockchain
+
+    @Test
+    void withoutAContractTheVerificationAnswers503() throws Exception {
+        mvc.perform(as("analyst", get("/api/anchors/" + LocalDate.of(2017, 6, 4))))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.detail").value("No EnergyAnchor contract configured"));
     }
 
     // ---------------------------------------------------------------- helpers
