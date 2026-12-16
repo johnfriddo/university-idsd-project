@@ -2,6 +2,8 @@ package it.unict.isd.solar.api;
 
 import it.unict.isd.solar.dto.ReadingDto;
 import it.unict.isd.solar.dto.ReportDto;
+import it.unict.isd.solar.dto.SuggestionRequest;
+import it.unict.isd.solar.dto.SuggestionResponse;
 import it.unict.isd.solar.facade.SolarFacade;
 import java.time.LocalDate;
 import java.util.List;
@@ -12,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -54,6 +57,11 @@ public class SolarController {
     @GetMapping("/reports/{period}/weather")
     public Map<String, Double> weather(@PathVariable String period) {
         return facade.weather(period);
+    }
+
+    @PostMapping("/batch")
+    public List<SuggestionResponse> batch(@RequestBody List<SuggestionRequest> requests) {
+        return facade.batch(requests);
     }
 
     @GetMapping("/readings")

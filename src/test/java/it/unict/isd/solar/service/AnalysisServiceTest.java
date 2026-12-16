@@ -108,4 +108,15 @@ class AnalysisServiceTest {
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode().value()).isEqualTo(404));
     }
+
+    @Test
+    void answersTheSuggestionsFromTheStoredResults() {
+        assertThat(analyses.bestDays("all", 2)).containsExactly(entry("2017-06-02", 32799.0),
+                entry("2017-06-01", 13967.0));
+        assertThat(analyses.bestMonth("all")).containsExactly(entry("2017-06", 50453.0));
+        assertThat(analyses.bestWeather("2017-06")).containsExactly(entry("3", 30388 / 8.0));
+        assertThatThrownBy(() -> analyses.bestDays("all", 11)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> analyses.bestMonth("2017-06")).hasMessageContaining("whole dataset or a year");
+        assertThatThrownBy(() -> analyses.monthComparison("2017-06")).hasMessageContaining("2016-06");
+    }
 }

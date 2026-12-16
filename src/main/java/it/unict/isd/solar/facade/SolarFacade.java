@@ -4,6 +4,8 @@ import it.unict.isd.solar.domain.Analysis;
 import it.unict.isd.solar.domain.Reading;
 import it.unict.isd.solar.dto.ReadingDto;
 import it.unict.isd.solar.dto.ReportDto;
+import it.unict.isd.solar.dto.SuggestionRequest;
+import it.unict.isd.solar.dto.SuggestionResponse;
 import it.unict.isd.solar.security.AuthService;
 import it.unict.isd.solar.security.RequiresRole;
 import it.unict.isd.solar.security.Role;
@@ -11,9 +13,13 @@ import it.unict.isd.solar.service.AnalysisService;
 import it.unict.isd.solar.service.ReadingService;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -28,21 +34,29 @@ import org.springframework.web.server.ResponseStatusException;
  *       playing the role of the Assembler.</li>
  *   <li>Every method except the login carries its authorization rule ({@link RequiresRole}), checked by the
  *       Reference Monitor aspect before the method runs.</li>
+ *   <li>It is also the BatchProcessor of the Request Batch (slide L11): {@link #batch} runs each request of the batch
+ *       by calling the facade again through its Spring proxy ({@code self}), so the Reference Monitor checks every
+ *       single request, and the failure of one request does not stop the others.</li>
  * </ul>
  */
 @Component
 public class SolarFacade {
 
+    /** Requests accepted in one batch. */
+    public static final int MAX_BATCH_SIZE = 20;
     private static final String BASIC = "Basic ";
 
     private final AuthService auth;
     private final AnalysisService analyses;
     private final ReadingService readings;
+    private final SolarFacade self;
 
-    public SolarFacade(AuthService auth, AnalysisService analyses, ReadingService readings) {
+    public SolarFacade(AuthService auth, AnalysisService analyses, ReadingService readings,
+            @Lazy SolarFacade self) {
         this.auth = auth;
         this.analyses = analyses;
         this.readings = readings;
+        this.self = self;
     }
 
     // ---------------------------------------------------------------- login
@@ -89,6 +103,83 @@ public class SolarFacade {
     @RequiresRole(Role.ANALYST)
     public Map<String, Double> weather(String period) {
         return analyses.analysis(period).weatherAverageWh();
+    }
+
+    // ---------------------------------------------------------------- suggestions (Request Batch)
+
+    /**
+     * Runs the requests of a batch, in order, and returns one response per request.
+     *
+     * @throws ResponseStatusException 400 if the batch is empty, longer than {@link #MAX_BATCH_SIZE}, or has missing
+     *                                 or repeated request ids
+     */
+    @RequiresRole(Role.USER)
+    public List<SuggestionResponse> batch(List<SuggestionRequest> requests) {
+        if (requests == null || requests.isEmpty() || requests.size() > MAX_BATCH_SIZE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "A batch holds 1 to " + MAX_BATCH_SIZE + " requests");
+        }
+        Set<String> ids = new HashSet<>();
+        for (SuggestionRequest request : requests) {
+            if (request == null || request.requestId() == null || request.requestId().isBlank()
+                    || !ids.add(request.requestId())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Every request needs its own requestId");
+            }
+        }
+        List<SuggestionResponse> responses = new ArrayList<>(requests.size());
+        for (SuggestionRequest request : requests) {
+            try {
+                responses.add(new SuggestionResponse(request.requestId(), 200, suggestion(request), null));
+            } catch (ResponseStatusException e) {
+                responses.add(new SuggestionResponse(request.requestId(), e.getStatusCode().value(), null,
+                        e.getReason()));
+            }
+        }
+        return responses;
+    }
+
+    private Map<String, Double> suggestion(SuggestionRequest request) {
+        Map<String, String> params = request.params() == null ? Map.of() : request.params();
+        String type = request.type() == null ? "" : request.type();
+        return switch (type) {
+            case "BEST_DAYS" -> self.bestDays(params.get("period"), limit(params.get("limit")));
+            case "BEST_MONTH" -> self.bestMonth(params.get("period"));
+            case "MONTH_VS_PREVIOUS_YEAR" -> self.monthComparison(params.get("month"));
+            case "BEST_WEATHER" -> self.bestWeather(params.get("period"));
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown suggestion type: " + type);
+        };
+    }
+
+    private static int limit(String value) {
+        if (value == null || value.isBlank()) {
+            return 5;
+        }
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The limit is not an integer: " + value);
+        }
+    }
+
+    @RequiresRole(Role.USER)
+    public Map<String, Double> bestDays(String period, int limit) {
+        return analyses.bestDays(period, limit);
+    }
+
+    @RequiresRole(Role.USER)
+    public Map<String, Double> bestMonth(String period) {
+        return analyses.bestMonth(period);
+    }
+
+    @RequiresRole(Role.USER)
+    public Map<String, Double> monthComparison(String month) {
+        return analyses.monthComparison(month);
+    }
+
+    @RequiresRole(Role.ANALYST)
+    public Map<String, Double> bestWeather(String period) {
+        return analyses.bestWeather(period);
     }
 
     // ---------------------------------------------------------------- readings

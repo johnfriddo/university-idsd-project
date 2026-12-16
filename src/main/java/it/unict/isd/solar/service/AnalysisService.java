@@ -198,4 +198,50 @@ public class AnalysisService {
         return repository.findAnalysis(period).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "No data for period " + period));
     }
+
+    // ---------------------------------------------------------------- suggestions (stored results only)
+
+    /** The {@code limit} days with the highest production of a period. */
+    public Map<String, Double> bestDays(String period, int limit) {
+        if (limit < 1 || limit > RANKING_SIZE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "The limit must be between 1 and " + RANKING_SIZE + ": " + limit);
+        }
+        return top(analysis(period).topProductionDays(), limit);
+    }
+
+    /** The month with the highest production of the whole dataset or of a year. */
+    public Map<String, Double> bestMonth(String period) {
+        Analysis analysis = analysis(period);
+        if (analysis.bestMonth() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "The best month is defined for the whole dataset or a year, not for " + period);
+        }
+        return Map.of(analysis.bestMonth(), analysis.bestMonthWh());
+    }
+
+    /** The production of a month and of the same month of the previous year, in this order. */
+    public Map<String, Double> monthComparison(String month) {
+        if (month == null || month.length() != 7) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A month is written like 2019-06: " + month);
+        }
+        Analysis analysis = analysis(month);
+        String previous = YearMonth.parse(month).minusYears(1).toString();
+        if (analysis.previousYearWh() == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No data for period " + previous);
+        }
+        Map<String, Double> comparison = new LinkedHashMap<>();
+        comparison.put(month, (double) analysis.totalWh());
+        comparison.put(previous, analysis.previousYearWh());
+        return comparison;
+    }
+
+    /** The weather condition with the highest average production of a daytime reading in a period. */
+    public Map<String, Double> bestWeather(String period) {
+        Map<String, Double> weather = analysis(period).weatherAverageWh();
+        if (weather.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No daytime readings in period " + period);
+        }
+        return top(weather, 1);
+    }
 }

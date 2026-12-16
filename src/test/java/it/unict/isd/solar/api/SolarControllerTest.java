@@ -24,13 +24,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /**
  * The whole server through HTTP (controller, Reference Monitor, facade, services, database) on the sample of {@link
- * TestData}: login, authorization of the three roles and analyses.
+ * TestData}: login, authorization of the three roles, analyses and Request Batch.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -126,6 +127,46 @@ class SolarControllerTest {
         mvc.perform(as("user", get("/api/reports/2017-13"))).andExpect(status().isBadRequest());
         mvc.perform(as("user", get("/api/reports/2018"))).andExpect(status().isNotFound());
         mvc.perform(as("analyst", get("/api/readings").param("day", "4 June"))).andExpect(status().isBadRequest());
+    }
+
+    // ---------------------------------------------------------------- Request Batch
+
+    @Test
+    void aBatchAnswersEveryRequestEvenWhenSomeFail() throws Exception {
+        mvc.perform(as("user", post("/api/batch").contentType(MediaType.APPLICATION_JSON).content("""
+                        [{"requestId": "r1", "type": "BEST_DAYS", "params": {"period": "all", "limit": "2"}},
+                         {"requestId": "r2", "type": "BEST_MONTH", "params": {"period": "2017"}},
+                         {"requestId": "r3", "type": "MONTH_VS_PREVIOUS_YEAR", "params": {"month": "2017-06"}},
+                         {"requestId": "r4", "type": "BEST_WEATHER", "params": {"period": "all"}},
+                         {"requestId": "r5", "type": "UNKNOWN"}]""")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(5)))
+                .andExpect(jsonPath("$[0].status").value(200))
+                .andExpect(jsonPath("$[0].result.['2017-06-02']").value(32799.0))
+                .andExpect(jsonPath("$[1].result.['2017-06']").value(50453.0))
+                .andExpect(jsonPath("$[2].status").value(404))
+                .andExpect(jsonPath("$[3].status").value(403))
+                .andExpect(jsonPath("$[3].error").value("Role ANALYST required"))
+                .andExpect(jsonPath("$[4].status").value(400));
+        mvc.perform(as("analyst", post("/api/batch").contentType(MediaType.APPLICATION_JSON).content("""
+                        [{"requestId": "r1", "type": "BEST_WEATHER", "params": {"period": "all"}}]""")))
+                .andExpect(jsonPath("$[0].result.3").value(closeTo(3798.5, 1e-9)));
+    }
+
+    @Test
+    void aMalformedBatchIsRejectedAsAWhole() throws Exception {
+        mvc.perform(as("user", post("/api/batch").contentType(MediaType.APPLICATION_JSON).content("[]")))
+                .andExpect(status().isBadRequest());
+        mvc.perform(as("user", post("/api/batch").contentType(MediaType.APPLICATION_JSON).content("""
+                        [{"requestId": "r1", "type": "BEST_MONTH", "params": {"period": "all"}},
+                         {"requestId": "r1", "type": "BEST_MONTH", "params": {"period": "2017"}}]""")))
+                .andExpect(status().isBadRequest());
+        StringBuilder body = new StringBuilder("[");
+        for (int i = 0; i < 21; i++) {
+            body.append(i == 0 ? "" : ",").append("{\"requestId\": \"r").append(i).append("\", \"type\": \"BEST_MONTH\"}");
+        }
+        mvc.perform(as("user", post("/api/batch").contentType(MediaType.APPLICATION_JSON).content(body + "]")))
+                .andExpect(status().isBadRequest());
     }
 
     // ---------------------------------------------------------------- helpers
