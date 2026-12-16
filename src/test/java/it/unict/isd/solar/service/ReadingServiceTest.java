@@ -29,6 +29,9 @@ class ReadingServiceTest {
     private ReadingService readings;
 
     @Autowired
+    private AnalysisService analyses;
+
+    @Autowired
     private SolarRepository repository;
 
     @Autowired
@@ -36,7 +39,7 @@ class ReadingServiceTest {
 
     @BeforeEach
     void loadSample() {
-        TestData.reset(jdbc, readings);
+        TestData.reset(jdbc, readings, analyses);
     }
 
     // ---------------------------------------------------------------- import

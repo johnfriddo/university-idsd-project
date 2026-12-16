@@ -1,14 +1,17 @@
 package it.unict.isd.solar.repository;
 
+import it.unict.isd.solar.domain.Analysis;
 import it.unict.isd.solar.domain.Reading;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The Repository layer: the only class that talks to the database, with plain SQL through Spring's
@@ -27,10 +30,12 @@ public class SolarRepository {
 
     private final JdbcClient jdbc;
     private final JdbcTemplate batch;
+    private final JsonMapper json;
 
-    public SolarRepository(JdbcClient jdbc, JdbcTemplate batch) {
+    public SolarRepository(JdbcClient jdbc, JdbcTemplate batch, JsonMapper json) {
         this.jdbc = jdbc;
         this.batch = batch;
+        this.json = json;
     }
 
     // ---------------------------------------------------------------- readings
@@ -71,5 +76,34 @@ public class SolarRepository {
         return new Reading(row.getLong("id"), row.getObject("reading_time", LocalDateTime.class),
                 row.getInt("energy_wh"), row.getDouble("ghi"), row.getDouble("temperature"),
                 row.getBoolean("is_sun"), row.getInt("weather_type"), row.getInt("revision"));
+    }
+
+    // ---------------------------------------------------------------- analyses (one JSON document per period)
+
+    public void saveAnalysis(Analysis analysis) {
+        jdbc.sql("MERGE INTO analysis (period, result) KEY (period) VALUES (?, ?)")
+                .params(analysis.period(), json.writeValueAsString(analysis))
+                .update();
+    }
+
+    public Optional<Analysis> findAnalysis(String period) {
+        return jdbc.sql("SELECT result FROM analysis WHERE period = ?")
+                .param(period).query(String.class).optional()
+                .map(text -> json.readValue(text, Analysis.class));
+    }
+
+    public void deleteAnalysis(String period) {
+        jdbc.sql("DELETE FROM analysis WHERE period = ?").param(period).update();
+    }
+
+    public void deleteAllAnalyses() {
+        jdbc.sql("DELETE FROM analysis").update();
+    }
+
+    /** The periods with stored analyses: the whole dataset, then the years, then the months, in time order. */
+    public List<String> findPeriods() {
+        return jdbc.sql("SELECT period FROM analysis ORDER BY CASE WHEN period = 'all' THEN 0 "
+                        + "WHEN LENGTH(period) = 4 THEN 1 ELSE 2 END, period")
+                .query(String.class).list();
     }
 }

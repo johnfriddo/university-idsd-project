@@ -1,5 +1,6 @@
 package it.unict.isd.solar;
 
+import it.unict.isd.solar.service.AnalysisService;
 import it.unict.isd.solar.service.ReadingService;
 import java.nio.file.Path;
 import org.slf4j.Logger;
@@ -10,7 +11,9 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
 
-/** Starts the server. At startup it imports the dataset if the database is empty. */
+/**
+ * Starts the server. At startup it imports the dataset if the database is empty and computes the analyses once.
+ */
 @SpringBootApplication
 public class SolarApplication {
 
@@ -21,7 +24,7 @@ public class SolarApplication {
     }
 
     @Bean
-    ApplicationRunner startup(ReadingService readings,
+    ApplicationRunner startup(ReadingService readings, AnalysisService analyses,
             @Value("${solar.dataset.import-on-startup}") boolean importOnStartup,
             @Value("${solar.dataset.path}") Path dataset) {
         return arguments -> {
@@ -29,8 +32,9 @@ public class SolarApplication {
                 return;
             }
             int imported = readings.importIfEmpty(dataset);
-            if (imported > 0) {
-                log.info("Imported {} readings from {}", imported, dataset);
+            if (imported > 0 || analyses.periods().isEmpty()) {
+                log.info("Imported {} readings from {}; computing the analyses", imported, dataset);
+                analyses.computeAll();
             }
         };
     }

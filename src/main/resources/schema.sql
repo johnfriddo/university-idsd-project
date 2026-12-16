@@ -12,3 +12,9 @@ CREATE TABLE IF NOT EXISTS reading (
     weather_type INT              NOT NULL,
     revision     INT              NOT NULL DEFAULT 0
 );
+
+-- The analyses of each period (all, a year like 2019, a month like 2019-06), computed once and stored as JSON.
+CREATE TABLE IF NOT EXISTS analysis (
+    period VARCHAR(7) PRIMARY KEY,
+    result CLOB       NOT NULL
+);

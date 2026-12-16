@@ -1,5 +1,6 @@
 package it.unict.isd.solar;
 
+import it.unict.isd.solar.service.AnalysisService;
 import it.unict.isd.solar.service.ReadingService;
 import java.nio.file.Path;
 import java.util.List;
@@ -24,15 +25,16 @@ public final class TestData {
     private TestData() {
     }
 
-    /** Empties every table and loads the sample, as after the first start. */
-    public static void reset(JdbcClient jdbc, ReadingService readings) {
+    /** Empties every table and loads the sample with its analyses, as after the first start. */
+    public static void reset(JdbcClient jdbc, ReadingService readings, AnalysisService analyses) {
         clear(jdbc);
         readings.importIfEmpty(SAMPLE);
+        analyses.computeAll();
     }
 
     /** Empties every table. */
     public static void clear(JdbcClient jdbc) {
-        for (String table : List.of("reading")) {
+        for (String table : List.of("analysis", "reading")) {
             jdbc.sql("DELETE FROM " + table).update();
         }
     }
