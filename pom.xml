@@ -82,6 +82,18 @@
 			<version>2.4.0</version>
 		</dependency>
 
+		<!-- Web client: Chart.js served by the server itself as a WebJar, so the pages work without internet.
+		     The locator lets the pages use /webjars/chart.js/... without the version in the path. -->
+		<dependency>
+			<groupId>org.webjars.npm</groupId>
+			<artifactId>chart.js</artifactId>
+			<version>4.6.3</version>
+		</dependency>
+		<dependency>
+			<groupId>org.webjars</groupId>
+			<artifactId>webjars-locator-lite</artifactId>
+		</dependency>
+
 		<!-- Tests: JUnit Jupiter, Mockito, MockMvc -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Produzione solare</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="css/app.css">
+    <!-- Chart.js, served by the server as a WebJar (no internet needed) -->
+    <script src="webjars/chart.js/dist/chart.umd.min.js" defer></script>
+    <script type="module" src="js/app.js"></script>
+</head>
+<body>
+
+<!-- Login -->
+<main id="login-view" class="login" hidden>
+    <form id="login-form" class="login-card" autocomplete="on">
+        <h1>Produzione solare</h1>
+        <p class="muted">Analisi della produzione di un impianto fotovoltaico, 2017–2022.</p>
+        <label>Nome utente <input name="username" autocomplete="username" required></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit" class="primary">Accedi</button>
+        <p id="login-error" class="error" role="alert" hidden></p>
+        <div class="demo-accounts">
+            <p class="muted">Account di prova (riempiono il modulo):</p>
+            <button type="button" data-user="user" data-password="user-demo">Utente</button>
+            <button type="button" data-user="analyst" data-password="analyst-demo">Analista</button>
+            <button type="button" data-user="admin" data-password="admin-demo">Amministratore</button>
+        </div>
+    </form>
+</main>
+
+<!-- Application -->
+<div id="app-view" hidden>
+    <header class="topbar">
+        <span class="brand">Produzione solare</span>
+        <nav id="nav" aria-label="Sezioni">
+            <a href="#panoramica" data-view="panoramica" data-role="USER">Panoramica</a>
+            <a href="#produzione" data-view="produzione" data-role="USER">Produzione</a>
+            <a href="#classifiche" data-view="classifiche" data-role="USER">Classifiche</a>
+            <a href="#meteo" data-view="meteo" data-role="ANALYST">Meteo</a>
+            <a href="#misurazioni" data-view="misurazioni" data-role="ANALYST">Misurazioni</a>
+            <a href="#blockchain" data-view="blockchain" data-role="ANALYST">Blockchain</a>
+        </nav>
+        <span class="user">
+            <span id="user-name"></span>
+            <span id="user-role" class="role"></span>
+            <button id="logout" type="button">Esci</button>
+        </span>
+    </header>
+
+    <div id="period-bar" class="filter-bar">
+        <label>Periodo <select id="period-select"></select></label>
+        <span id="period-range" class="muted"></span>
+    </div>
+
+    <main id="content" class="content">
+        <section id="view-panoramica" class="view" hidden>
+            <h2>Panoramica</h2>
+            <div id="overview-tiles" class="tiles"></div>
+            <h3 class="section-title">Suggerimenti</h3>
+            <p class="muted">Caricati con una sola richiesta al server (Request Batch).</p>
+            <div id="suggestions" class="cards"></div>
+        </section>
+
+        <section id="view-produzione" class="view" hidden>
+            <h2>Produzione</h2>
+            <div id="production" class="charts"></div>
+        </section>
+
+        <section id="view-classifiche" class="view" hidden>
+            <h2>Classifiche</h2>
+            <p class="muted">Le prime 10 posizioni del periodo.</p>
+            <div id="rankings" class="cards two"></div>
+        </section>
+
+        <section id="view-meteo" class="view" hidden>
+            <h2>Produzione e condizioni meteo</h2>
+            <div id="weather" class="charts"></div>
+        </section>
+
+        <section id="view-misurazioni" class="view" hidden>
+            <h2>Misurazioni di un giorno</h2>
+            <form id="day-form" class="filter-inline">
+                <label>Giorno <input id="day-input" type="date" required></label>
+                <button type="submit" class="primary">Mostra</button>
+                <button id="new-reading" type="button" data-role="ADMIN">Nuova misurazione</button>
+            </form>
+            <div id="write-result"></div>
+            <div id="day-readings"></div>
+            <div id="reading-history"></div>
+        </section>
+
+        <section id="view-blockchain" class="view" hidden>
+            <h2>Certificazione sulla blockchain</h2>
+            <p class="muted">Il server ricalcola l'impronta (radice Merkle) delle misurazioni del giorno e la confronta
+                con quella registrata nel contratto sulla blockchain.</p>
+            <form id="verify-form" class="filter-inline">
+                <label>Giorno da verificare <input id="verify-input" type="date" required></label>
+                <button type="submit" class="primary">Verifica</button>
+            </form>
+            <div id="verification"></div>
+        </section>
+    </main>
+</div>
+
+<!-- Insert or correct a reading (administrator) -->
+<dialog id="reading-dialog">
+    <form id="reading-form" method="dialog">
+        <h2 id="reading-dialog-title">Misurazione</h2>
+        <p class="muted" id="reading-dialog-note"></p>
+        <div id="reading-fields" class="fields"></div>
+        <p id="reading-error" class="error" role="alert" hidden></p>
+        <div class="actions">
+            <button type="button" id="reading-cancel">Annulla</button>
+            <button type="submit" class="primary" id="reading-save">Salva</button>
+        </div>
+    </form>
+</dialog>
+
+</body>
+</html>
