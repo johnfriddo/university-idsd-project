@@ -5,19 +5,23 @@ import it.unict.isd.solar.dto.ReportDto;
 import it.unict.isd.solar.dto.SuggestionRequest;
 import it.unict.isd.solar.dto.SuggestionResponse;
 import it.unict.isd.solar.facade.SolarFacade;
+import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -26,11 +30,13 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p>Every endpoint except the login requires {@code Authorization: Bearer <token>}. Errors are answered in the
  * standard ProblemDetail format by Spring: 400 malformed request, 401 not authenticated, 403 role not allowed, 404 not
- * found.
+ * found, 409 conflict. Writes require an {@code Idempotency-Key} header.
  */
 @RestController
 @RequestMapping("/api")
 public class SolarController {
+
+    static final String IDEMPOTENCY_KEY = "Idempotency-Key";
 
     private final SolarFacade facade;
 
@@ -67,5 +73,29 @@ public class SolarController {
     @GetMapping("/readings")
     public List<ReadingDto> readings(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate day) {
         return facade.readingsOf(day);
+    }
+
+    @GetMapping("/readings/{id}/history")
+    public List<ReadingDto> history(@PathVariable long id) {
+        return facade.history(id);
+    }
+
+    @PostMapping("/readings")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ReadingDto create(@RequestHeader(name = IDEMPOTENCY_KEY, required = false) String requestId,
+            @Valid @RequestBody ReadingDto reading) {
+        return facade.create(requestId, reading);
+    }
+
+    @PutMapping("/readings/{id}")
+    public ReadingDto correct(@RequestHeader(name = IDEMPOTENCY_KEY, required = false) String requestId,
+            @PathVariable long id, @Valid @RequestBody ReadingDto values) {
+        return facade.correct(requestId, id, values);
+    }
+
+    @PostMapping("/readings/{id}/undo")
+    public ReadingDto undo(@RequestHeader(name = IDEMPOTENCY_KEY, required = false) String requestId,
+            @PathVariable long id) {
+        return facade.undo(requestId, id);
     }
 }

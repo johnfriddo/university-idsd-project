@@ -24,7 +24,8 @@ import org.springframework.web.server.ResponseStatusException;
  *
  * <p>The periods are the whole dataset ({@code all}), each year ({@code 2019}) and each month ({@code 2019-06}).
  * {@link #computeAll()} runs after the import and stores an {@link Analysis} for every period with data; afterwards
- * a request only reads a stored result.
+ * a request only reads a stored result. When the readings of a day change, {@link #recomputePeriodsOf(LocalDate)}
+ * recomputes only the periods that depend on that day.
  *
  * <p>Definitions: the production of an hour or of a day is the sum of the energy of its readings; the radiation of
  * an hour is the mean GHI of its readings, that of a day the sum of the radiation of its hours. Every average divides
@@ -56,6 +57,21 @@ public class AnalysisService {
         }
         Map<YearMonth, Long> months = monthlyTotals(readings);
         for (String period : periodsCovering(readings.getFirst().getDate(), readings.getLast().getDate())) {
+            computeAndSave(period, readings, months);
+        }
+    }
+
+    /**
+     * Recomputes the periods whose results change when the readings of {@code day} change: its month, its year, the
+     * whole dataset, and the same month of the following year, whose comparison with the previous year uses the
+     * total of the month of {@code day}.
+     */
+    public void recomputePeriodsOf(LocalDate day) {
+        List<Reading> readings = repository.findAllReadings();
+        Map<YearMonth, Long> months = monthlyTotals(readings);
+        YearMonth month = YearMonth.from(day);
+        for (String period : List.of(month.toString(), month.plusYears(1).toString(),
+                Integer.toString(day.getYear()), ALL)) {
             computeAndSave(period, readings, months);
         }
     }

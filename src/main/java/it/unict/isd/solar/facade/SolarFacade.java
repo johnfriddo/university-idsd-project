@@ -1,7 +1,9 @@
 package it.unict.isd.solar.facade;
 
+import com.auth0.jwt.interfaces.DecodedJWT;
 import it.unict.isd.solar.domain.Analysis;
 import it.unict.isd.solar.domain.Reading;
+import it.unict.isd.solar.domain.ReadingMemento;
 import it.unict.isd.solar.dto.ReadingDto;
 import it.unict.isd.solar.dto.ReportDto;
 import it.unict.isd.solar.dto.SuggestionRequest;
@@ -189,10 +191,53 @@ public class SolarFacade {
         return readings.readingsOf(day).stream().map(SolarFacade::toDto).toList();
     }
 
+    /** The reading as it is now, followed by its states before each correction in force, newest first. */
+    @RequiresRole(Role.ANALYST)
+    public List<ReadingDto> history(long id) {
+        Reading current = readings.find(id);
+        List<ReadingDto> states = new ArrayList<>();
+        states.add(toDto(current));
+        for (ReadingMemento memento : readings.history(id)) {
+            states.add(new ReadingDto(id, current.getTime(), memento.energyWh(), memento.ghi(), memento.temperature(),
+                    memento.sun(), memento.weatherType(), memento.revision(), memento.changedBy(),
+                    memento.changedAt()));
+        }
+        return states;
+    }
+
+    @RequiresRole(Role.ADMIN)
+    public ReadingDto create(String requestId, ReadingDto reading) {
+        if (reading.time() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The time of the new reading is missing");
+        }
+        return toDto(readings.create(currentUser(), requestId, fromDto(reading)));
+    }
+
+    @RequiresRole(Role.ADMIN)
+    public ReadingDto correct(String requestId, long id, ReadingDto values) {
+        return toDto(readings.correct(currentUser(), requestId, id, fromDto(values)));
+    }
+
+    @RequiresRole(Role.ADMIN)
+    public ReadingDto undo(String requestId, long id) {
+        return toDto(readings.undo(currentUser(), requestId, id));
+    }
+
     // ---------------------------------------------------------------- Assembler
+
+    private String currentUser() {
+        DecodedJWT session = auth.currentSession();
+        return session.getSubject();
+    }
 
     private static ReadingDto toDto(Reading reading) {
         return new ReadingDto(reading.getId(), reading.getTime(), reading.getEnergyWh(), reading.getGhi(),
-                reading.getTemperature(), reading.isSun(), reading.getWeatherType());
+                reading.getTemperature(), reading.isSun(), reading.getWeatherType(), reading.getRevision(), null, null);
+    }
+
+    private static Reading fromDto(ReadingDto dto) {
+        // the time of a correction is not used: a placeholder keeps the domain object complete
+        return new Reading(null, dto.time() == null ? LocalDate.EPOCH.atStartOfDay() : dto.time(), dto.energyWh(),
+                dto.ghi(), dto.temperature(), dto.sun(), dto.weatherType(), 0);
     }
 }

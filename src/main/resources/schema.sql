@@ -13,6 +13,20 @@ CREATE TABLE IF NOT EXISTS reading (
     revision     INT              NOT NULL DEFAULT 0
 );
 
+-- Memento pattern: the state of a reading before each correction in force, one row per revision.
+CREATE TABLE IF NOT EXISTS reading_memento (
+    reading_id   BIGINT                   NOT NULL REFERENCES reading (id),
+    revision     INT                      NOT NULL,
+    energy_wh    INT                      NOT NULL,
+    ghi          DOUBLE PRECISION         NOT NULL,
+    temperature  DOUBLE PRECISION         NOT NULL,
+    is_sun       BOOLEAN                  NOT NULL,
+    weather_type INT                      NOT NULL,
+    changed_by   VARCHAR(50)              NOT NULL,
+    changed_at   TIMESTAMP WITH TIME ZONE NOT NULL,
+    PRIMARY KEY (reading_id, revision)
+);
+
 -- The analyses of each period (all, a year like 2019, a month like 2019-06), computed once and stored as JSON.
 CREATE TABLE IF NOT EXISTS analysis (
     period VARCHAR(7) PRIMARY KEY,
@@ -24,4 +38,12 @@ CREATE TABLE IF NOT EXISTS app_user (
     username      VARCHAR(50)  PRIMARY KEY,
     password_hash VARCHAR(200) NOT NULL,
     role          VARCHAR(10)  NOT NULL
+);
+
+-- Idempotent Receiver: the write requests already executed, by user and request id.
+CREATE TABLE IF NOT EXISTS processed_request (
+    username   VARCHAR(50) NOT NULL,
+    request_id VARCHAR(64) NOT NULL,
+    reading_id BIGINT      NOT NULL,
+    PRIMARY KEY (username, request_id)
 );

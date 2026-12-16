@@ -34,7 +34,7 @@ public final class TestData {
 
     /** Empties every table except the users. */
     public static void clear(JdbcClient jdbc) {
-        for (String table : List.of("analysis", "reading")) {
+        for (String table : List.of("processed_request", "reading_memento", "analysis", "reading")) {
             jdbc.sql("DELETE FROM " + table).update();
         }
     }

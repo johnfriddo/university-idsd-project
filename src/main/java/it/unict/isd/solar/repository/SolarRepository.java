@@ -2,15 +2,20 @@ package it.unict.isd.solar.repository;
 
 import it.unict.isd.solar.domain.Analysis;
 import it.unict.isd.solar.domain.Reading;
+import it.unict.isd.solar.domain.ReadingMemento;
 import it.unict.isd.solar.security.Role;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -59,6 +64,26 @@ public class SolarRepository {
                 });
     }
 
+    /** Inserts one reading and returns it with the identifier assigned by the database. */
+    public Reading insertReading(Reading reading) {
+        KeyHolder key = new GeneratedKeyHolder();
+        jdbc.sql("INSERT INTO reading (reading_time, energy_wh, ghi, temperature, is_sun, weather_type, revision) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?)")
+                .params(reading.getTime(), reading.getEnergyWh(), reading.getGhi(), reading.getTemperature(),
+                        reading.isSun(), reading.getWeatherType(), reading.getRevision())
+                .update(key, "id");
+        return reading.withId(key.getKeyAs(Long.class));
+    }
+
+    /** Saves the values and the revision of an existing reading. */
+    public void updateReading(Reading reading) {
+        jdbc.sql("UPDATE reading SET energy_wh = ?, ghi = ?, temperature = ?, is_sun = ?, weather_type = ?, "
+                        + "revision = ? WHERE id = ?")
+                .params(reading.getEnergyWh(), reading.getGhi(), reading.getTemperature(), reading.isSun(),
+                        reading.getWeatherType(), reading.getRevision(), reading.getId())
+                .update();
+    }
+
     /** Every reading, ordered by time. */
     public List<Reading> findAllReadings() {
         return jdbc.sql("SELECT " + READING_COLUMNS + " FROM reading ORDER BY reading_time")
@@ -73,10 +98,50 @@ public class SolarRepository {
                 .query(SolarRepository::reading).list();
     }
 
+    public Optional<Reading> findReading(long id) {
+        return jdbc.sql("SELECT " + READING_COLUMNS + " FROM reading WHERE id = ?")
+                .param(id).query(SolarRepository::reading).optional();
+    }
+
+    public boolean existsReadingAt(LocalDateTime time) {
+        return jdbc.sql("SELECT COUNT(*) FROM reading WHERE reading_time = ?")
+                .param(time).query(Long.class).single() > 0;
+    }
+
     private static Reading reading(ResultSet row, int rowNumber) throws SQLException {
         return new Reading(row.getLong("id"), row.getObject("reading_time", LocalDateTime.class),
                 row.getInt("energy_wh"), row.getDouble("ghi"), row.getDouble("temperature"),
                 row.getBoolean("is_sun"), row.getInt("weather_type"), row.getInt("revision"));
+    }
+
+    // ---------------------------------------------------------------- mementos (stack per reading)
+
+    public void pushMemento(ReadingMemento memento) {
+        jdbc.sql("INSERT INTO reading_memento (reading_id, revision, energy_wh, ghi, temperature, is_sun, "
+                        + "weather_type, changed_by, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                .params(memento.readingId(), memento.revision(), memento.energyWh(), memento.ghi(),
+                        memento.temperature(), memento.sun(), memento.weatherType(), memento.changedBy(),
+                        memento.changedAt().atOffset(ZoneOffset.UTC))
+                .update();
+    }
+
+    /** Removes and returns the most recent memento of a reading, if any. */
+    public Optional<ReadingMemento> popMemento(long readingId) {
+        Optional<ReadingMemento> latest = findMementos(readingId).stream().findFirst();
+        latest.ifPresent(memento -> jdbc.sql("DELETE FROM reading_memento WHERE reading_id = ? AND revision = ?")
+                .params(readingId, memento.revision()).update());
+        return latest;
+    }
+
+    /** The mementos of a reading, newest first. */
+    public List<ReadingMemento> findMementos(long readingId) {
+        return jdbc.sql("SELECT * FROM reading_memento WHERE reading_id = ? ORDER BY revision DESC")
+                .param(readingId)
+                .query((row, n) -> new ReadingMemento(row.getLong("reading_id"), row.getInt("revision"),
+                        row.getInt("energy_wh"), row.getDouble("ghi"), row.getDouble("temperature"),
+                        row.getBoolean("is_sun"), row.getInt("weather_type"), row.getString("changed_by"),
+                        row.getObject("changed_at", OffsetDateTime.class).toInstant()))
+                .list();
     }
 
     // ---------------------------------------------------------------- analyses (one JSON document per period)
@@ -127,5 +192,18 @@ public class SolarRepository {
     public Optional<Role> findRole(String username) {
         return jdbc.sql("SELECT role FROM app_user WHERE username = ?")
                 .param(username).query(String.class).optional().map(Role::valueOf);
+    }
+
+    // ---------------------------------------------------------------- processed write requests
+
+    /** The reading written by a request already executed, if any. */
+    public Optional<Long> findProcessedRequest(String username, String requestId) {
+        return jdbc.sql("SELECT reading_id FROM processed_request WHERE username = ? AND request_id = ?")
+                .params(username, requestId).query(Long.class).optional();
+    }
+
+    public void saveProcessedRequest(String username, String requestId, long readingId) {
+        jdbc.sql("INSERT INTO processed_request (username, request_id, reading_id) VALUES (?, ?, ?)")
+                .params(username, requestId, readingId).update();
     }
 }

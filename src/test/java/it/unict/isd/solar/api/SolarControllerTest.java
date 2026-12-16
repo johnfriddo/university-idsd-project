@@ -2,6 +2,7 @@ package it.unict.isd.solar.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.closeTo;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -12,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import it.unict.isd.solar.TestData;
+import it.unict.isd.solar.repository.SolarRepository;
 import it.unict.isd.solar.service.AnalysisService;
 import it.unict.isd.solar.service.ReadingService;
 import java.nio.charset.StandardCharsets;
@@ -31,13 +33,17 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 /**
  * The whole server through HTTP (controller, Reference Monitor, facade, services, database) on the sample of {@link
- * TestData}: login, authorization of the three roles, analyses and Request Batch.
+ * TestData}: login, authorization of the three roles, analyses, Request Batch and writes.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
 class SolarControllerTest {
 
     private static final Map<String, String> TOKENS = new HashMap<>();
+    private static final String READING_JSON = """
+            {"time": "2017-06-03T10:00:00", "energyWh": 2000, "ghi": 150.5, "temperature": 18, "sun": true,
+             "weatherType": 2}""";
+
     @Autowired
     private MockMvc mvc;
 
@@ -46,6 +52,9 @@ class SolarControllerTest {
 
     @Autowired
     private AnalysisService analyses;
+
+    @Autowired
+    private SolarRepository repository;
 
     @Autowired
     private JdbcClient jdbc;
@@ -94,13 +103,16 @@ class SolarControllerTest {
     }
 
     @Test
-    void anAnalystReadsTheWeatherAndTheReadings() throws Exception {
+    void anAnalystReadsButCannotWrite() throws Exception {
         mvc.perform(as("analyst", get("/api/reports/2017-06/weather")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.3").value(closeTo(3798.5, 1e-9)));
         mvc.perform(as("analyst", get("/api/readings").param("day", "2017-06-04")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(4)));
+        mvc.perform(as("analyst", post("/api/readings").header("Idempotency-Key", "k1")
+                        .contentType(MediaType.APPLICATION_JSON).content(READING_JSON)))
+                .andExpect(status().isForbidden());
     }
 
     // ---------------------------------------------------------------- analyses
@@ -167,6 +179,56 @@ class SolarControllerTest {
         }
         mvc.perform(as("user", post("/api/batch").contentType(MediaType.APPLICATION_JSON).content(body + "]")))
                 .andExpect(status().isBadRequest());
+    }
+
+    // ---------------------------------------------------------------- writes
+
+    @Test
+    void anAdministratorInsertsCorrectsAndRestoresAReading() throws Exception {
+        String created = mvc.perform(as("admin", post("/api/readings").header("Idempotency-Key", "k1")
+                        .contentType(MediaType.APPLICATION_JSON).content(READING_JSON)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.revision").value(0))
+                .andReturn().getResponse().getContentAsString();
+        long id = Long.parseLong(created.replaceAll(".*\"id\":(\\d+).*", "$1"));
+
+        mvc.perform(as("admin", put("/api/readings/" + id).header("Idempotency-Key", "k2")
+                        .contentType(MediaType.APPLICATION_JSON).content(READING_JSON.replace("2000", "2100"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.energyWh").value(2100))
+                .andExpect(jsonPath("$.revision").value(1));
+        mvc.perform(as("analyst", get("/api/readings/" + id + "/history")))
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].energyWh").value(2100))
+                .andExpect(jsonPath("$[1].energyWh").value(2000))
+                .andExpect(jsonPath("$[1].changedBy").value("admin"));
+        mvc.perform(as("admin", post("/api/readings/" + id + "/undo").header("Idempotency-Key", "k3")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.energyWh").value(2000))
+                .andExpect(jsonPath("$.revision").value(0));
+        mvc.perform(as("user", get("/api/reports/2017-06"))).andExpect(jsonPath("$.daysWithData").value(4));
+    }
+
+    @Test
+    void aWriteSentTwiceWithTheSameKeyIsAppliedOnce() throws Exception {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(as("admin", post("/api/readings").header("Idempotency-Key", "same")
+                            .contentType(MediaType.APPLICATION_JSON).content(READING_JSON)))
+                    .andExpect(status().isCreated());
+        }
+        assertThat(repository.countReadings()).isEqualTo(21);
+    }
+
+    @Test
+    void writesWithoutKeyOrWithImpossibleValuesAreRejected() throws Exception {
+        mvc.perform(as("admin", post("/api/readings").contentType(MediaType.APPLICATION_JSON).content(READING_JSON)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value(containsString("Idempotency-Key")));
+        mvc.perform(as("admin", post("/api/readings").header("Idempotency-Key", "k1")
+                        .contentType(MediaType.APPLICATION_JSON).content(READING_JSON.replace("\"weatherType\": 2",
+                                "\"weatherType\": 9"))))
+                .andExpect(status().isBadRequest());
+        assertThat(repository.countReadings()).isEqualTo(20);
     }
 
     // ---------------------------------------------------------------- helpers

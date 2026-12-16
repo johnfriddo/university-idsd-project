@@ -7,7 +7,9 @@ import static org.assertj.core.api.Assertions.offset;
 
 import it.unict.isd.solar.TestData;
 import it.unict.isd.solar.domain.Analysis;
+import it.unict.isd.solar.domain.Reading;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -118,5 +120,16 @@ class AnalysisServiceTest {
         assertThatThrownBy(() -> analyses.bestDays("all", 11)).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> analyses.bestMonth("2017-06")).hasMessageContaining("whole dataset or a year");
         assertThatThrownBy(() -> analyses.monthComparison("2017-06")).hasMessageContaining("2016-06");
+    }
+
+    @Test
+    void aNewReadingUpdatesItsPeriodsAndTheComparisonOfTheFollowingYear() {
+        readings.create("admin", "request-1",
+                new Reading(null, LocalDateTime.of(2016, 6, 10, 12, 0), 1000, 100, 20, true, 1, 0));
+
+        assertThat(analyses.periods()).containsExactly("all", "2016", "2017", "2016-06", "2017-06");
+        assertThat(analyses.analysis("all").totalWh()).isEqualTo(51453);
+        assertThat(analyses.monthComparison("2017-06")).containsExactly(entry("2017-06", 50453.0),
+                entry("2016-06", 1000.0));
     }
 }

@@ -1,5 +1,6 @@
 package it.unict.isd.solar.domain;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Objects;
@@ -8,19 +9,22 @@ import java.util.Objects;
  * One reading of the plant: the quantities measured in the 15 minutes that start at {@link #getTime()}.
  *
  * <p>Only the columns of the dataset used by the analyses are kept. Timestamps are kept as they appear in the
- * dataset (fixed offset, no daylight saving time). The revision counts the corrections in force (0 for a reading
- * as imported).
+ * dataset (fixed offset, no daylight saving time).
+ *
+ * <p>A reading is the Originator of the Memento pattern (slide L10): before a correction it saves its own state in a
+ * {@link ReadingMemento}, and it can go back to that state to undo the correction. The state is the measured values
+ * and the revision, the number of corrections in force (0 for a reading as imported or inserted).
  */
 public class Reading {
 
     private final Long id;
     private final LocalDateTime time;
-    private final int energyWh;
-    private final double ghi;
-    private final double temperature;
-    private final boolean sun;
-    private final int weatherType;
-    private final int revision;
+    private int energyWh;
+    private double ghi;
+    private double temperature;
+    private boolean sun;
+    private int weatherType;
+    private int revision;
 
     /**
      * @param id          the database identifier, null for a reading not saved yet
@@ -42,6 +46,46 @@ public class Reading {
         this.sun = sun;
         this.weatherType = weatherType;
         this.revision = revision;
+    }
+
+    /** The same reading with the identifier assigned by the database. */
+    public Reading withId(long newId) {
+        return new Reading(newId, time, energyWh, ghi, temperature, sun, weatherType, revision);
+    }
+
+    /** Saves the current state, before a correction made by {@code changedBy} at {@code changedAt}. */
+    public ReadingMemento createMemento(String changedBy, Instant changedAt) {
+        return new ReadingMemento(id, revision, energyWh, ghi, temperature, sun, weatherType, changedBy, changedAt);
+    }
+
+    /** Goes back to a saved state: the values and the revision it had then. */
+    public void restore(ReadingMemento memento) {
+        if (!Objects.equals(memento.readingId(), id)) {
+            throw new IllegalArgumentException("Memento of reading " + memento.readingId() + ", not of " + id);
+        }
+        energyWh = memento.energyWh();
+        ghi = memento.ghi();
+        temperature = memento.temperature();
+        sun = memento.sun();
+        weatherType = memento.weatherType();
+        revision = memento.revision();
+    }
+
+    /** Takes the values of {@code corrected}; the caller saves a memento first, so the change can be undone. */
+    public void correct(Reading corrected) {
+        energyWh = corrected.energyWh;
+        ghi = corrected.ghi;
+        temperature = corrected.temperature;
+        sun = corrected.sun;
+        weatherType = corrected.weatherType;
+        revision++;
+    }
+
+    /** Whether the measured values are equal to those of {@code other} (time and revision are not compared). */
+    public boolean hasSameValuesAs(Reading other) {
+        return energyWh == other.energyWh && Double.compare(ghi, other.ghi) == 0
+                && Double.compare(temperature, other.temperature) == 0 && sun == other.sun
+                && weatherType == other.weatherType;
     }
 
     public Long getId() {
