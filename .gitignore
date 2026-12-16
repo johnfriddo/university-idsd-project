@@ -33,7 +33,7 @@ secrets/
 *.jks
 *.keystore
 
-# --- Node.js / Hardhat ---
+# --- Node.js (Ganache, Solidity tools) ---
 node_modules/
 npm-debug.log*
 yarn-debug.log*
@@ -66,3 +66,6 @@ nbproject/
 .LSOverride
 ._*
 Icon?
+
+# --- EnergyAnchor contract: compiled output ---
+blockchain/build/

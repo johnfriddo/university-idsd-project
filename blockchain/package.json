@@ -1,0 +1,19 @@
+{
+  "name": "solar-energy-anchor",
+  "private": true,
+  "description": "EnergyAnchor contract: compilation, tests, local node and deployment",
+  "type": "module",
+  "scripts": {
+    "compile": "node scripts/compile.js",
+    "test": "mocha --timeout 60000",
+    "ganache": "ganache --wallet.deterministic --chain.chainId 1337 --database.dbPath ../data/ganache --server.port 8545",
+    "deploy": "node scripts/deploy.js"
+  },
+  "devDependencies": {
+    "chai": "6.3.0",
+    "ganache": "7.9.2",
+    "mocha": "12.0.3",
+    "solc": "0.8.39",
+    "web3": "4.16.0"
+  }
+}
