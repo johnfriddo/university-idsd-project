@@ -32,7 +32,7 @@ public final class TestData {
         analyses.computeAll();
     }
 
-    /** Empties every table. */
+    /** Empties every table except the users. */
     public static void clear(JdbcClient jdbc) {
         for (String table : List.of("analysis", "reading")) {
             jdbc.sql("DELETE FROM " + table).update();

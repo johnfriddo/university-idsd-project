@@ -2,6 +2,7 @@ package it.unict.isd.solar.repository;
 
 import it.unict.isd.solar.domain.Analysis;
 import it.unict.isd.solar.domain.Reading;
+import it.unict.isd.solar.security.Role;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -105,5 +106,26 @@ public class SolarRepository {
         return jdbc.sql("SELECT period FROM analysis ORDER BY CASE WHEN period = 'all' THEN 0 "
                         + "WHEN LENGTH(period) = 4 THEN 1 ELSE 2 END, period")
                 .query(String.class).list();
+    }
+
+    // ---------------------------------------------------------------- users
+
+    public long countUsers() {
+        return jdbc.sql("SELECT COUNT(*) FROM app_user").query(Long.class).single();
+    }
+
+    public void insertUser(String username, String passwordHash, Role role) {
+        jdbc.sql("INSERT INTO app_user (username, password_hash, role) VALUES (?, ?, ?)")
+                .params(username, passwordHash, role.name()).update();
+    }
+
+    public Optional<String> findPasswordHash(String username) {
+        return jdbc.sql("SELECT password_hash FROM app_user WHERE username = ?")
+                .param(username).query(String.class).optional();
+    }
+
+    public Optional<Role> findRole(String username) {
+        return jdbc.sql("SELECT role FROM app_user WHERE username = ?")
+                .param(username).query(String.class).optional().map(Role::valueOf);
     }
 }

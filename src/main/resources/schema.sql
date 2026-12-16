@@ -18,3 +18,10 @@ CREATE TABLE IF NOT EXISTS analysis (
     period VARCHAR(7) PRIMARY KEY,
     result CLOB       NOT NULL
 );
+
+-- Users with the scrypt hash of their password (the salt is inside the hash) and their role.
+CREATE TABLE IF NOT EXISTS app_user (
+    username      VARCHAR(50)  PRIMARY KEY,
+    password_hash VARCHAR(200) NOT NULL,
+    role          VARCHAR(10)  NOT NULL
+);

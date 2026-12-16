@@ -31,11 +31,28 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-jdbc</artifactId>
 		</dependency>
+		<!-- AOP with AspectJ annotations: Reference Monitor aspect -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-aspectj</artifactId>
+		</dependency>
 		<!-- H2 file database -->
 		<dependency>
 			<groupId>com.h2database</groupId>
 			<artifactId>h2</artifactId>
 			<scope>runtime</scope>
+		</dependency>
+		<!-- JSON Web Token creation and verification (slide L5_Token, which shows version 4.5.0) -->
+		<dependency>
+			<groupId>com.auth0</groupId>
+			<artifactId>java-jwt</artifactId>
+			<version>4.6.2</version>
+		</dependency>
+		<!-- Password hashing with scrypt and salt (slide L5_Auth-hash) -->
+		<dependency>
+			<groupId>com.lambdaworks</groupId>
+			<artifactId>scrypt</artifactId>
+			<version>1.4.0</version>
 		</dependency>
 
 		<!-- Tests: JUnit Jupiter, Mockito, MockMvc -->

@@ -4,38 +4,79 @@ import it.unict.isd.solar.domain.Analysis;
 import it.unict.isd.solar.domain.Reading;
 import it.unict.isd.solar.dto.ReadingDto;
 import it.unict.isd.solar.dto.ReportDto;
+import it.unict.isd.solar.security.AuthService;
+import it.unict.isd.solar.security.RequiresRole;
+import it.unict.isd.solar.security.Role;
 import it.unict.isd.solar.service.AnalysisService;
 import it.unict.isd.solar.service.ReadingService;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Remote Facade (slide L5_RemoteFacadeDTO): the coarse-grained interface the client calls through the REST
  * controller. One call gives everything a screen needs (for instance all the analyses of a period in one
  * {@link ReportDto}), so the client makes few calls over the network.
  *
- * <p>It contains no domain logic: it delegates to the services and translates between domain objects and DTOs,
- * playing the role of the Assembler.
+ * <ul>
+ *   <li>It contains no domain logic: it delegates to the services and translates between domain objects and DTOs,
+ *       playing the role of the Assembler.</li>
+ *   <li>Every method except the login carries its authorization rule ({@link RequiresRole}), checked by the
+ *       Reference Monitor aspect before the method runs.</li>
+ * </ul>
  */
 @Component
 public class SolarFacade {
 
+    private static final String BASIC = "Basic ";
+
+    private final AuthService auth;
     private final AnalysisService analyses;
     private final ReadingService readings;
 
-    public SolarFacade(AnalysisService analyses, ReadingService readings) {
+    public SolarFacade(AuthService auth, AnalysisService analyses, ReadingService readings) {
+        this.auth = auth;
         this.analyses = analyses;
         this.readings = readings;
     }
 
+    // ---------------------------------------------------------------- login
+
+    /**
+     * Checks the credentials sent with HTTP Basic ({@code Authorization: Basic base64(username:password)}) and returns
+     * the signed token. The client reads its name and role inside the token.
+     */
+    public String login(String authorization) {
+        if (authorization == null || !authorization.regionMatches(true, 0, BASIC, 0, BASIC.length())) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Missing credentials");
+        }
+        String credentials;
+        try {
+            credentials = new String(Base64.getDecoder().decode(authorization.substring(BASIC.length()).trim()),
+                    StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Malformed credentials", e);
+        }
+        int colon = credentials.indexOf(':');
+        if (colon < 0) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Malformed credentials");
+        }
+        return auth.login(credentials.substring(0, colon), credentials.substring(colon + 1));
+    }
+
     // ---------------------------------------------------------------- analyses
 
+    @RequiresRole(Role.USER)
     public List<String> periods() {
         return analyses.periods();
     }
 
+    @RequiresRole(Role.USER)
     public ReportDto report(String period) {
         Analysis a = analyses.analysis(period);
         return new ReportDto(a.period(), a.firstDay(), a.lastDay(), a.totalWh(), a.daysWithData(),
@@ -45,12 +86,14 @@ public class SolarFacade {
     }
 
     /** Average production of a daytime reading for each weather condition, 1 (clear) to 5 (precipitation). */
+    @RequiresRole(Role.ANALYST)
     public Map<String, Double> weather(String period) {
         return analyses.analysis(period).weatherAverageWh();
     }
 
     // ---------------------------------------------------------------- readings
 
+    @RequiresRole(Role.ANALYST)
     public List<ReadingDto> readingsOf(LocalDate day) {
         return readings.readingsOf(day).stream().map(SolarFacade::toDto).toList();
     }

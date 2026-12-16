@@ -1,5 +1,6 @@
 package it.unict.isd.solar;
 
+import it.unict.isd.solar.security.AuthService;
 import it.unict.isd.solar.service.AnalysisService;
 import it.unict.isd.solar.service.ReadingService;
 import java.nio.file.Path;
@@ -12,7 +13,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
 
 /**
- * Starts the server. At startup it imports the dataset if the database is empty and computes the analyses once.
+ * Starts the server. At startup it creates the demo users, imports the dataset if the database is empty and
+ * computes the analyses once.
  */
 @SpringBootApplication
 public class SolarApplication {
@@ -24,10 +26,11 @@ public class SolarApplication {
     }
 
     @Bean
-    ApplicationRunner startup(ReadingService readings, AnalysisService analyses,
+    ApplicationRunner startup(AuthService auth, ReadingService readings, AnalysisService analyses,
             @Value("${solar.dataset.import-on-startup}") boolean importOnStartup,
             @Value("${solar.dataset.path}") Path dataset) {
         return arguments -> {
+            auth.createDemoUsers();
             if (!importOnStartup) {
                 return;
             }
